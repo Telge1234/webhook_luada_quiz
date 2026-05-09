@@ -23,12 +23,26 @@ if (missing.length) {
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
 const PORT = Number(process.env.PORT || 3000);
 
+const allowedOrigins = ALLOWED_ORIGIN.split(',').map((item) => item.trim()).filter(Boolean);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  if (!allowedOrigins.length) return true;
+  if (allowedOrigins.includes('*')) return true;
+  return allowedOrigins.includes(origin);
+}
+
 app.use(helmet());
 app.use(express.json({ limit: '1mb' }));
 
 app.use(
   cors({
-    origin: ALLOWED_ORIGIN === '*' ? true : [ALLOWED_ORIGIN],
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
     methods: ['POST', 'GET', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'x-api-key']
   })
@@ -49,6 +63,9 @@ app.options('*', (req, res) => {
 });
 
 function requireApiKey(req, res, next) {
+  if (!process.env.API_KEY) {
+    return next();
+  }
   const incoming = req.header('x-api-key');
   if (!incoming || incoming !== process.env.API_KEY) {
     return res.status(401).json({ ok: false, error: 'unauthorized' });
